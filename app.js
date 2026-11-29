@@ -4,7 +4,10 @@ const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelecto
 const store={get(k,d){try{return localStorage.getItem('ag2.'+k)||d}catch(e){return d}},set(k,v){try{localStorage.setItem('ag2.'+k,v)}catch(e){}}};
 const jget=(k,d)=>{try{const v=JSON.parse(store.get(k,''));return v==null?d:v}catch(e){return d}},jset=(k,v)=>store.set(k,JSON.stringify(v));
 const REGION={'Izilo Zasendulo':'Mpumalanga, South Africa','Golden Ridge Reserve':'USA (based on Wyoming)'}; // Golden Ridge has no state in the game
-const APP_VERSION='3.14',reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const APP_VERSION='3.15',reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
+// A first-time visitor has nothing saved yet; checked before anything below saves a setting.
+const FIRST_RUN=(()=>{try{return !Object.keys(localStorage).some(k=>k.startsWith('ag2.'))}catch(e){return false}})();
+const profile=()=>jget('profile',{});
 let unit=store.get('unit','metric'),tu=store.get('temp','celsius'),R=null,lastFish=null,built=null,scrollRv=0,hmap=null;
 const home=$('#home'),rv=$('#rv'),fv=$('#fv'),lv=$('#lv'),gv=$('#gv'),back=$('#back'),sel=$('#rsel');
 const haptic=(ms=10)=>{try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}};
@@ -128,7 +131,7 @@ function mkMap(host,base){
 function buildHome(){
   const fishTotal=RESERVES.reduce((sum,n)=>sum+DATA.reserves[n].fish.length,0);
   home.innerHTML=`<section class="homeHero">
-    <div class="eyebrow">Your fishing companion</div>
+    <div class="eyebrow">${profile().name?'Tight lines, '+esc(profile().name):'Your fishing companion'}</div>
     <h1>Find your next<br>great catch.</h1>
     <p>Every reserve, fish, legendary, mission and piece of gear in <em>The Angler</em>, plus a log for everything you catch.</p>
     <div class="stats"><span class="pill">🗺️ ${RESERVES.length} reserves</span><span class="pill">🐟 ${fishTotal} fish</span><span class="pill">👑 ${LEGENDS_TOTAL} legendaries</span></div>
@@ -482,7 +485,7 @@ async function shareCatch(e){
 }
 
 // ---------------------------------------------------------------- backup and restore
-const BACKUP_KEYS=['log','legends','missions','collect','unit','temp','theme','reserve'];
+const BACKUP_KEYS=['log','legends','missions','collect','unit','temp','theme','reserve','profile'];
 function exportBackup(){
   const data={};for(const k of BACKUP_KEYS){const v=store.get(k,null);if(v!=null)data[k]=v}
   const blob=new Blob([JSON.stringify({app:'angler-guide',version:1,exported:new Date().toISOString(),data},null,1)],{type:'application/json'});
@@ -809,7 +812,7 @@ function applyTheme(){document.documentElement.dataset.theme=theme;
   $('meta[name=theme-color]').setAttribute('content',light?'#f2f6f5':'#091113')}
 matchMedia('(prefers-color-scheme: light)').addEventListener('change',()=>{if(theme==='auto')applyTheme()});
 applyTheme();
-const openSettings=()=>{if(!$('#set').open)$('#set').showModal()};
+const openSettings=()=>{if($('#set').open)return;$('#set').showModal();if(document.activeElement&&document.activeElement.id==='profileName')document.activeElement.blur()}; // don't pop the keyboard open on phones
 $('#gear').onclick=openSettings;$('#logBtn').onclick=()=>nav('/log');$('#reservesBtn').onclick=()=>{const rn=R||store.get('reserve','');go(DATA.reserves[rn]?rn:RESERVES[0])};$('#guidesBtn').onclick=()=>nav('/guides');$('#close').onclick=()=>$('#set').close();
 $('#set').onclick=e=>{const u=e.target.closest('[data-u]'),t=e.target.closest('[data-t]'),th=e.target.closest('[data-theme-pick]');
   if(e.target.id==='set')e.target.close();
@@ -828,10 +831,67 @@ $('#tabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;hapti
 
 // Intro: plays on every launch, tap to skip.
 const intro=$('#intro');let introTimer=0;
-function endIntro(){if(intro.classList.contains('out'))return;clearTimeout(introTimer);intro.classList.add('out');setTimeout(()=>{intro.hidden=true},450)}
+function endIntro(){if(intro.classList.contains('out'))return;clearTimeout(introTimer);intro.classList.add('out');setTimeout(()=>{intro.hidden=true;if(FIRST_RUN&&!profile().setupDone)openSetup()},450)}
 function playIntro(){intro.hidden=false;intro.classList.remove('out','play');void intro.offsetWidth;intro.classList.add('play');clearTimeout(introTimer);introTimer=setTimeout(endIntro,reduceMotion?900:3700)}
 intro.onclick=endIntro;introTimer=setTimeout(endIntro,reduceMotion?900:3700);
 $('#replayIntro').onclick=()=>{$('#set').close();playIntro()};
+
+// ---------------------------------------------------------------- first-run profile setup
+// Shown once to a new user after the intro. Three short steps, every one skippable; it only
+// writes the same settings the Settings sheet uses, plus an optional name kept in ag2.profile.
+const setupDlg=$('#setup');let setupStep=0,setupDraft=null;
+function guessUnits(){ // the US, Liberia and Myanmar use imperial weights and °F
+  const rg=((navigator.languages&&navigator.languages[0])||navigator.language||'').split('-')[1]||'';
+  return ['US','LR','MM'].includes(rg.toUpperCase())?{unit:'imperial',temp:'fahrenheit'}:{unit:'metric',temp:'celsius'};
+}
+function openSetup(){
+  const g=FIRST_RUN?guessUnits():{unit,temp:tu},p=profile();
+  setupDraft={name:p.name||'',unit:g.unit,temp:g.temp,theme,reserve:DATA.reserves[store.get('reserve','')]?store.get('reserve',''):RESERVES[0]};
+  setupStep=0;renderSetup();if(!setupDlg.open)setupDlg.showModal();
+}
+function renderSetup(){
+  const d=setupDraft,pick=(attr,val,label)=>`<button type="button" class="switch${d[attr]===val?' active':''}" data-sp="${attr}" data-v="${val}">${label}</button>`;
+  const steps=[
+    `<h2 id="setupTitle">Welcome to Angler Guide</h2><p class="setNote">Set up a quick profile so the app fits how you fish. It takes a few seconds and is saved on this device only.</p>
+     <label class="setupField"><span>What should we call you? <span class="muted">(optional)</span></span><input class="input" id="spName" type="text" maxlength="24" autocomplete="nickname" placeholder="Your name or angler tag" value="${esc(d.name)}"></label>`,
+    `<h2 id="setupTitle">Units</h2><p class="setNote">We picked these from your device's region. Change them if you like.</p>
+     <small>Weight &amp; depth</small><div class="seg">${pick('unit','metric','Metric (kg, m)')}${pick('unit','imperial','Imperial (lb, ft)')}</div>
+     <small>Temperature</small><div class="seg">${pick('temp','celsius','°C')}${pick('temp','fahrenheit','°F')}</div>`,
+    `<h2 id="setupTitle">Look and reserve</h2>
+     <small>Theme</small><div class="seg">${pick('theme','dark','Dark')}${pick('theme','light','Light')}${pick('theme','auto','Match device')}</div>
+     <label class="setupField">Which reserve do you fish most?<select class="select" id="spReserve">${opts(RESERVES,d.reserve)}</select></label>
+     <p class="setNote">The Reserves tab, What's biting and your log start on this reserve. You can switch any time.</p>`];
+  setupDlg.innerHTML=`<div class="setupSteps" aria-hidden="true">${steps.map((_,i)=>`<i class="${i<=setupStep?'on':''}"></i>`).join('')}</div>
+    <div class="eyebrow">Step ${setupStep+1} of ${steps.length}</div>${steps[setupStep]}
+    <div class="toolActions setupActions">${setupStep?'<button type="button" class="toolAction" data-sa="back">Back</button>':'<button type="button" class="toolAction" data-sa="skip">Skip setup</button>'}<button type="button" class="toolAction primary" data-sa="next">${setupStep===steps.length-1?'Done':'Next'}</button></div>
+    ${setupStep?'<button type="button" class="setupSkip" data-sa="skip">Skip the rest</button>':''}`;
+  const f=$('#spName')||$('#spReserve');if(f&&setupStep===0)setTimeout(()=>f.focus(),50);
+}
+function readSetupFields(){const n=$('#spName'),r=$('#spReserve');if(n)setupDraft.name=n.value.trim().slice(0,24);if(r)setupDraft.reserve=r.value}
+// Skipping keeps whatever was chosen so far (and today's defaults for the rest).
+function finishSetup(){
+  readSetupFields();const d=setupDraft;
+  unit=d.unit;tu=d.temp;theme=d.theme;store.set('unit',unit);store.set('temp',tu);store.set('theme',theme);applyTheme();
+  if(DATA.reserves[d.reserve])store.set('reserve',d.reserve);
+  jset('profile',{...profile(),name:d.name,setupDone:true});
+  if(setupDlg.open)setupDlg.close();refresh();$('#profileName').value=d.name;
+  if(screen==='home')buildHome();
+  toast(d.name?`You're all set, ${d.name}.`:"You're all set. Change any of this in Settings.");
+}
+setupDlg.addEventListener('click',e=>{
+  const sp=e.target.closest('[data-sp]'),sa=e.target.closest('[data-sa]');
+  if(sp){readSetupFields();setupDraft[sp.dataset.sp]=sp.dataset.v;if(sp.dataset.sp==='theme'){theme=sp.dataset.v;applyTheme()}renderSetup()}
+  if(!sa)return;readSetupFields();
+  if(sa.dataset.sa==='skip')return finishSetup();
+  if(sa.dataset.sa==='back'){setupStep--;return renderSetup()}
+  if(setupStep<2){setupStep++;renderSetup()}else finishSetup();
+});
+setupDlg.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='spName'){e.preventDefault();setupDlg.querySelector('[data-sa=next]').click()}});
+setupDlg.addEventListener('cancel',e=>{e.preventDefault();finishSetup()}); // Esc counts as "skip"
+// Profile section in Settings
+$('#profileName').value=profile().name||'';
+$('#profileName').addEventListener('change',e=>{const name=e.target.value.trim().slice(0,24);e.target.value=name;jset('profile',{...profile(),name,setupDone:true});if(screen==='home')buildHome()});
+$('#rerunSetup').onclick=()=>{$('#set').close();openSetup()};
 
 // Swipe from the left edge to go back (installed app only; browsers have their own gesture).
 if(matchMedia('(display-mode: standalone)').matches||navigator.standalone){
