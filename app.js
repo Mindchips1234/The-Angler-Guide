@@ -4,7 +4,7 @@ const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelecto
 const store={get(k,d){try{return localStorage.getItem('ag2.'+k)||d}catch(e){return d}},set(k,v){try{localStorage.setItem('ag2.'+k,v)}catch(e){}}};
 const jget=(k,d)=>{try{const v=JSON.parse(store.get(k,''));return v==null?d:v}catch(e){return d}},jset=(k,v)=>store.set(k,JSON.stringify(v));
 const REGION={'Izilo Zasendulo':'Mpumalanga, South Africa','Golden Ridge Reserve':'USA (based on Wyoming)'}; // Golden Ridge has no state in the game
-const APP_VERSION='3.15',reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const APP_VERSION='3.17',reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches;
 // A first-time visitor has nothing saved yet; checked before anything below saves a setting.
 const FIRST_RUN=(()=>{try{return !Object.keys(localStorage).some(k=>k.startsWith('ag2.'))}catch(e){return false}})();
 const profile=()=>jget('profile',{});
@@ -52,7 +52,7 @@ function speedTable(G,baits,fish){
     const say=tipSpeeds(tips),refs=tips.map(x=>all.indexOf(x)).sort((a,b)=>a-b);
     return `<tr><td>${esc(t)}</td><td>${esc(r)}</td><td>${p}%</td><td>${say?`<strong>${esc(say[0].toUpperCase()+say.slice(1))}</strong>`:'<span class="muted">No player tip</span>'}${v?`<br><small class="muted">Works at ${esc(v)}</small>`:say?'':'<br><small class="muted">Speed not listed</small>'}</td></tr>`}).join('');
   const tips=all.filter(x=>used.has(x)).sort((a,b)=>!!b.fish-!!a.fish);
-  return `<table class="hooks speeds"><thead><tr><th>Lure</th><th>Retrieve</th><th>Bite</th><th>Reel speed</th></tr></thead><tbody>${body}</tbody></table>${tips.length?`<h3 class="tipHead">Player tips (Steam, unverified)</h3>${tipList(tips)}`:''}<p class="note">${SPEED_NOTE}</p>`;
+  return `<div class="tableScroll"><table class="hooks speeds"><thead><tr><th>Lure</th><th>Retrieve</th><th>Bite</th><th>Reel speed</th></tr></thead><tbody>${body}</tbody></table></div>${tips.length?`<h3 class="tipHead">Player tips (Steam, unverified)</h3>${tipList(tips)}`:''}<p class="note">${SPEED_NOTE}</p>`;
 }
 const match=(d,n,q)=>[n,...d.baits.map(b=>b[0]),...d.habitats,...(d.traits||[])].some(x=>x.toLowerCase().includes(q));
 const imgFail=i=>{const f=document.createElement('div');f.className='imgFallback';f.textContent='🐟';i.replaceWith(f)};
@@ -467,17 +467,18 @@ lv.onclick=e=>{
 // Share card: a picture of the catch made on a canvas, shared with the phone's share sheet or downloaded.
 async function shareCatch(e){
   const d=DATA.reserves[e.r]?.records[e.f];if(!d)return;
+  try{await Promise.all(['700 84px Fraunces','italic 700 84px Fraunces','700 40px "Libre Franklin"'].map(f=>document.fonts.load(f)))}catch(err){}
   const W=1080,H=1350,c=document.createElement('canvas');c.width=W;c.height=H;const g=c.getContext('2d');
-  const bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#123236');bg.addColorStop(1,'#071012');g.fillStyle=bg;g.fillRect(0,0,W,H);
+  const bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#2e1b14');bg.addColorStop(1,'#140b08');g.fillStyle=bg;g.fillRect(0,0,W,H);
   const img=await new Promise(res=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>res(null);i.src=d.image});
   if(img){const h=W*img.height/img.width;g.drawImage(img,0,170,W,h)}
-  g.fillStyle='#55c2a0';g.font='700 40px system-ui,sans-serif';g.fillText('🎣 ANGLER GUIDE',60,100);
-  g.fillStyle='#edf7f3';g.font='800 84px system-ui,sans-serif';g.fillText(e.f,60,800,W-120);
-  g.fillStyle='#9bb0ad';g.font='500 40px system-ui,sans-serif';g.fillText(e.r+(e.d?'  ·  '+e.d:''),60,870,W-120);
-  if(e.rank){g.fillStyle={Diamond:'#8fe3ff',Gold:'#e5c96e',Silver:'#d5dde3',Bronze:'#d39a62',Juvenile:'#9bb0ad'}[e.rank]||'#fff';g.font='800 96px system-ui,sans-serif';g.fillText((RANK_ICON[e.rank]||'')+' '+e.rank,60,1040)}
-  if(e.w!=null){g.fillStyle='#edf7f3';g.font='800 120px system-ui,sans-serif';g.fillText(kgfmt(e.w),60,e.rank?1180:1060)}
-  if(e.s!=null){g.fillStyle='#e5c96e';g.font='700 52px system-ui,sans-serif';g.textAlign='right';g.fillText('⭐ '+e.s.toLocaleString()+' pts',W-60,e.w!=null?(e.rank?1180:1060):(e.rank?1180:1040));g.textAlign='left'}
-  g.fillStyle='#5d7472';g.font='500 30px system-ui,sans-serif';g.fillText('Angler Guide by Vanderholst Studios · fan-made for Call of the Wild: The Angler',60,H-60,W-120);
+  g.fillStyle='#e2b65a';g.font='700 40px "Libre Franklin",system-ui,sans-serif';g.fillText('🎣 ANGLER GUIDE',60,100);
+  g.fillStyle='#f3e6cc';g.font='italic 700 84px Fraunces,Georgia,serif';g.fillText(e.f,60,800,W-120);
+  g.fillStyle='#c2a98b';g.font='500 40px "Libre Franklin",system-ui,sans-serif';g.fillText(e.r+(e.d?'  ·  '+e.d:''),60,870,W-120);
+  if(e.rank){g.fillStyle={Diamond:'#8fd6e0',Gold:'#f0c96a',Silver:'#d5d9dc',Bronze:'#e09062',Juvenile:'#c9b391'}[e.rank]||'#fff';g.font='700 96px Fraunces,Georgia,serif';g.fillText((RANK_ICON[e.rank]||'')+' '+e.rank,60,1040)}
+  if(e.w!=null){g.fillStyle='#f3e6cc';g.font='700 120px Fraunces,Georgia,serif';g.fillText(kgfmt(e.w),60,e.rank?1180:1060)}
+  if(e.s!=null){g.fillStyle='#f0c96a';g.font='700 52px "Libre Franklin",system-ui,sans-serif';g.textAlign='right';g.fillText('⭐ '+e.s.toLocaleString()+' pts',W-60,e.w!=null?(e.rank?1180:1060):(e.rank?1180:1040));g.textAlign='left'}
+  g.fillStyle='#a58a6c';g.font='500 30px "Libre Franklin",system-ui,sans-serif';g.fillText('Angler Guide by Vanderholst Studios · fan-made for Call of the Wild: The Angler',60,H-60,W-120);
   const blob=await new Promise(res=>c.toBlob(res,'image/png'));if(!blob)return toast('Could not make the picture.');
   const file=new File([blob],(e.f+'-'+(e.d||'catch')).replace(/[^\w-]+/g,'-')+'.png',{type:'image/png'});
   try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:'My '+e.f});return}}catch(err){if(err.name==='AbortError')return}
@@ -809,7 +810,7 @@ sel.onchange=()=>go(sel.value);back.onclick=()=>nav(parentOf());$('#homeBtn').on
 let theme=store.get('theme','dark');
 function applyTheme(){document.documentElement.dataset.theme=theme;
   const light=theme==='light'||(theme==='auto'&&matchMedia('(prefers-color-scheme: light)').matches);
-  $('meta[name=theme-color]').setAttribute('content',light?'#f2f6f5':'#091113')}
+  $('meta[name=theme-color]').setAttribute('content',light?'#f4eddd':'#1c100c')}
 matchMedia('(prefers-color-scheme: light)').addEventListener('change',()=>{if(theme==='auto')applyTheme()});
 applyTheme();
 const openSettings=()=>{if($('#set').open)return;$('#set').showModal();if(document.activeElement&&document.activeElement.id==='profileName')document.activeElement.blur()}; // don't pop the keyboard open on phones
